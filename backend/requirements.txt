@@ -26,6 +26,8 @@ aiosqlite==0.22.1
     # via backend
 alembic==1.18.5
     # via backend
+amqp==5.3.1
+    # via kombu
 annotated-doc==0.0.4
     # via
     #   backend
@@ -57,6 +59,8 @@ beautifulsoup4==4.14.3
     #   backend
     #   ir-datasets
     #   unstructured
+billiard==4.2.4
+    # via celery
 blis==1.3.3
     # via thinc
 catalogue==2.0.10
@@ -68,6 +72,10 @@ cbor==1.0.0
     # via
     #   backend
     #   trec-car-tools
+celery==5.6.3
+    # via backend
+celery-types==0.26.0
+    # via backend
 certifi==2026.5.20
     # via
     #   backend
@@ -89,8 +97,18 @@ charset-normalizer==3.4.7
 click==8.4.1
     # via
     #   backend
+    #   celery
+    #   click-didyoumean
+    #   click-plugins
+    #   click-repl
     #   python-oxmsg
     #   uvicorn
+click-didyoumean==0.3.1
+    # via celery
+click-plugins==1.1.1.2
+    # via celery
+click-repl==0.3.0
+    # via celery
 cloudpathlib==0.24.0
     # via weasel
 colorama==0.4.6 ; sys_platform == 'win32'
@@ -269,6 +287,8 @@ jsonpointer==3.1.1
     # via
     #   backend
     #   jsonpatch
+kombu==5.6.2
+    # via celery
 langchain==1.3.2
     # via backend
 langchain-classic==1.0.7
@@ -503,6 +523,7 @@ packaging==26.2
     #   backend
     #   datasets
     #   huggingface-hub
+    #   kombu
     #   langchain-core
     #   langsmith
     #   onnxruntime
@@ -535,6 +556,8 @@ preshed==3.0.13
     # via
     #   spacy
     #   thinc
+prompt-toolkit==3.0.53
+    # via click-repl
 propcache==0.5.2
     # via
     #   aiohttp
@@ -608,6 +631,7 @@ pypdfium2==5.9.0
 python-dateutil==2.9.0.post0
     # via
     #   backend
+    #   celery
     #   pandas
 python-docx==1.2.0
     # via backend
@@ -815,6 +839,7 @@ typing-extensions==4.15.0
     #   anyio
     #   backend
     #   beautifulsoup4
+    #   celery-types
     #   fastapi
     #   huggingface-hub
     #   langchain-core
@@ -836,11 +861,15 @@ typing-inspection==0.4.2
     #   fastapi
     #   pydantic
     #   pydantic-settings
-tzdata==2026.2 ; sys_platform == 'emscripten' or sys_platform == 'win32'
+tzdata==2026.2
     # via
     #   backend
+    #   kombu
     #   pandas
     #   psycopg
+    #   tzlocal
+tzlocal==5.4.4
+    # via celery
 unlzw3==0.2.3
     # via
     #   backend
@@ -864,6 +893,11 @@ uvloop==0.22.1 ; platform_python_implementation != 'PyPy' and sys_platform != 'c
     # via
     #   backend
     #   uvicorn
+vine==5.1.0
+    # via
+    #   amqp
+    #   celery
+    #   kombu
 warc3-wet==0.2.5
     # via
     #   backend
@@ -881,6 +915,8 @@ watchfiles==1.2.0
     # via
     #   backend
     #   uvicorn
+wcwidth==0.8.2
+    # via prompt-toolkit
 weasel==1.0.0
     # via spacy
 webencodings==0.5.1

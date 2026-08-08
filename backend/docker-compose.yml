@@ -17,6 +17,38 @@ services:
     networks:
       - network
 
+  # doc_worker:
+  #   image: app:latest
+  #   container_name: doc_worker
+  #   env_file:
+  #     - .env.docker
+  #   volumes:
+  #     - .:/app
+  #   command: python doc_worker.py
+  #   depends_on:
+  #     pgsql:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_started
+  #   networks:
+  #     - network
+
+  # eval_worker:
+  #   image: app:latest
+  #   container_name: eval_worker
+  #   env_file:
+  #     - .env.docker
+  #   volumes:
+  #     - .:/app
+  #   command: python evaluation_worker.py
+  #   depends_on:
+  #     pgsql:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_started
+  #   networks:
+  #     - network
+  
   doc_worker:
     image: app:latest
     container_name: doc_worker
@@ -24,7 +56,7 @@ services:
       - .env.docker
     volumes:
       - .:/app
-    command: python doc_worker.py
+    command: celery -A app.celery_.celery_.celery_app worker -Q doc_tasks --loglevel=info 
     depends_on:
       pgsql:
         condition: service_healthy
@@ -32,7 +64,7 @@ services:
         condition: service_started
     networks:
       - network
-
+  
   eval_worker:
     image: app:latest
     container_name: eval_worker
@@ -40,7 +72,7 @@ services:
       - .env.docker
     volumes:
       - .:/app
-    command: python evaluation_worker.py
+    command: celery -A app.celery_.celery_.celery_app worker -Q eval_tasks --loglevel=info 
     depends_on:
       pgsql:
         condition: service_healthy
