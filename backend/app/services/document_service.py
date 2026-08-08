@@ -10,6 +10,7 @@ from app.schemas.document import DocumentOut, DocumentUpload
 from app.services.task_service import TaskService
 from app.storage.local_storage import get_local_storage
 from app.db.redis_db.queue import RedisStreamQueue
+from app.celery_.tasks.doc_parse import doc_parse
 
 
 class DocumentService:
@@ -78,10 +79,14 @@ class DocumentService:
             user_id=user_id, knowledge_base_id=payload.knowledge_base_id
         )
 
-        # 创建任务，存储Redis队列，等待worker消费
-        queue_res = await self.queue.add(
-            data={"task_id": task.id, "user_id": user_id}
-        )
+        # # 创建任务，存储Redis队列，等待worker消费
+        # queue_res = await self.queue.add(
+        #     data={"task_id": task.id, "user_id": user_id}
+        # )
+
+        res = doc_parse.apply_async((user_id, task.id))
+        queue_res = res.id
+
         return {
             **task.__dict__,
             "document": {"id": doc.id, "filename": doc.original_filename},

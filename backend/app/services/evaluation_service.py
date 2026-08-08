@@ -14,6 +14,7 @@ from app.db.repositories.evaluation_task_repository import (
 from app.db.repositories.knowledge_base_repository import KnowledgeBaseRepository
 from app.db.repositories.model_config_repository import ModelConfigRepository
 from app.models.evaluation import EvaluationTaskStatus, EvaluationTaskType
+from app.celery_.tasks.eval import eval_task
 
 
 class EvaluationService:
@@ -367,7 +368,9 @@ class EvaluationService:
         )
 
         # 入队
-        queue_res = await self.queue.add(data={"task_id": task.id, "run_id": run.id, "user_id": user_id})
+        # queue_res = await self.queue.add(data={"task_id": task.id, "run_id": run.id, "user_id": user_id})
+        res = eval_task.apply_async((user_id, task.id, run.id))
+        queue_res = res.id
 
         return {
             "task_id": task.id,
