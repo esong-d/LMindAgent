@@ -1,4 +1,6 @@
 from app.api.v1 import (
+    health,
+    home,
     auth,
     chat,
     documents,
@@ -15,6 +17,8 @@ from app.api.v1 import (
 
 
 __all__ = [
+    "health",
+    "home",
     "auth",
     "chat",
     "documents",

@@ -3,6 +3,7 @@ from fastapi import FastAPI
 
 from app.core.config import get_settings
 
+from app.api.v1 import health as health_router
 from app.api.v1 import home as home_router
 from app.api.v1 import auth as auth_router
 from app.api.v1 import chat as chat_router
@@ -19,8 +20,10 @@ from app.api.v1 import users as users_router
 settings = get_settings()
 
 def init_routers_v1(app: FastAPI):
-    _prefix = f"{settings.api_prefix}/v1"
+    app.include_router(health_router.router, tags=["健康模块"])
 
+    _prefix = f"{settings.api_prefix}/v1" 
+    
     app.include_router(home_router.router, prefix=_prefix, tags=["首页模块"])
     app.include_router(auth_router.router, prefix=_prefix, tags=["认证模块"])
     app.include_router(users_router.router, prefix=_prefix, tags=["用户模块"])
