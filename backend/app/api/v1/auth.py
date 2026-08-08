@@ -50,7 +50,7 @@ async def login(
 
     user = await users.get_by_email(email=str(payload.email))
     if not user or not verify_password(payload.password, user.password_hash, user.salt):
-        raise UnauthorizedError("Invalid credentials")
+        raise ConflictError("password or email is incorrect")
     
     token = await generate_jwt_token(user_id=user.id)
 
