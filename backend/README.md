@@ -102,7 +102,6 @@ LMind Agent 是一个**本地优先**的智能知识库问答系统。它使用 
 
 未实现的功能：
 1、MCP Integration
-2、redis cache 
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -119,16 +118,21 @@ LMind Agent 是一个**本地优先**的智能知识库问答系统。它使用 
        │              │                │
 ┌──────▼──────┐ ┌─────▼─────┐ ┌───────▼────────┐
 │  PostgreSQL │ │   Redis   │ │  File Storage  │
-│  (pgvector) │ │ (Cache/Q) │ │  (Local / S3)  │
-└─────────────┘ └───────────┘ └────────────────┘
-       │
-┌──────▼──────────────────────────────────────┐
-│              Worker Processes                │
-│  ┌──────────────┐  ┌──────────────────────┐ │
-│  │ doc_worker   │  │  evaluation_worker   │ │
-│  │ (文档处理)    │  │  (测评评估)           │ │
-│  └──────────────┘  └──────────────────────┘ │
-└─────────────────────────────────────────────┘
+│  (pgvector) │ │ (Broker / │ │  (Local / S3)  │
+│             │ │  Cache)   │ │                │
+└─────────────┘ └─────┬─────┘ └────────────────┘
+                      │
+       ┌──────────────┼──────────────┐
+       │              │              │
+┌──────▼──────┐ ┌─────▼─────┐
+│   FastAPI   │ │  Celery   │
+│  (发布任务)  │ │  Workers  │
+│             │ │           │
+│  doc_parse  │ │ doc_tasks │ ── 文档解析、分块、向量化
+│  eval_task  │ │ eval_tasks│ ── 问答测评
+│   .apply_   │ │           │
+│   async()   │ │           │
+└─────────────┘ └───────────┘
 ```
 
 ### 问答流程
@@ -147,7 +151,8 @@ LMind Agent 是一个**本地优先**的智能知识库问答系统。它使用 
 |------|------|
 | **Web 框架** | FastAPI + Uvicorn |
 | **数据库** | PostgreSQL + pgvector（向量存储） |
-| **缓存/队列** | Redis（缓存 + 消息队列） |
+| **缓存/消息代理** | Redis（缓存 + Celery 消息代理） |
+| **任务队列** | Celery（异步任务调度与分发） |
 | **ORM** | SQLAlchemy 2.0（异步） |
 | **数据迁移** | Alembic |
 | **LLM 框架** | LangChain + LangGraph |
@@ -164,17 +169,21 @@ LMind Agent 是一个**本地优先**的智能知识库问答系统。它使用 
 ## 快速开始
 
 本地启动
-```python
+```bash
 # 启动服务
 uv run main.py
-# 启动文档处理 Worker（另一个终端）
-uv run doc_worker.py
-# 启动测评评估 Worker（另一个终端）
-uv run evaluation_worker.py
+# 启动文档处理 Celery Worker（另一个终端）
+uv run celery -A app.celery_.celery_.celery_app worker -Q doc_tasks --loglevel=info
+# 内存不足时
+# celery -A app.celery_.celery_.celery_app worker -Q doc_tasks -l INFO -P solo
+# 启动测评评估 Celery Worker（另一个终端）
+uv run celery -A app.celery_.celery_.celery_app worker -Q eval_tasks --loglevel=info
+# 内存不足时
+# celery -A app.celery_.celery_.celery_app worker -Q eval_tasks -l INFO -P solo
 ```
 
 docker 启动
-```python
+```bash
 # 1. 复制.env.example为.env.docker，并修改配置
 
 # 2.构建镜像
@@ -240,14 +249,19 @@ uv run -m scripts.generate_aes
 # 7. 启动服务
 uv run main.py
 
-# 8. 启动文档处理 Worker（另一个终端）
-uv run doc_worker.py
+# 8. 启动 Celery Workers（另开终端）
+uv run celery -A app.celery_.celery_.celery_app worker -Q doc_tasks --loglevel=info
+# 内存不足时
+# celery -A app.celery_.celery_.celery_app worker -Q doc_tasks -l INFO -P solo
+uv run celery -A app.celery_.celery_.celery_app worker -Q eval_tasks --loglevel=info
+# 内存不足时
+# celery -A app.celery_.celery_.celery_app worker -Q eval_tasks -l INFO -P solo
 ```
 
 ---
 
 ## 安装
-```python
+```bash
 # 初始化项目
 uv init
 # 初始化虚拟环境
@@ -264,7 +278,7 @@ uv export --no-dev --no-hashes --output-file requirements.txt
 
 ## 配置
 ### 数据库配置
-```python
+```bash
 # 1.配置redis
 本地配置或者用desktop 配置redis镜像
 
@@ -276,7 +290,7 @@ uv export --no-dev --no-hashes --output-file requirements.txt
 CREATE EXTENSION if not exists vector;
 ```
 ### 其他配置
-```python
+```bash
 # 1.复制.env.example为.env，并修改配置
 
 # 2.配置密钥, jwt和aes
@@ -316,7 +330,7 @@ https://smith.langchain.com/
 ---
 
 ## 数据迁移
-```python 
+```bash 
 # 初始化迁移目录
 # 同步方式
 alembic init alembic
@@ -443,6 +457,15 @@ backend/
 │   │   ├── clean_text.py       # 文本清洗
 │   │   └── embeddings.py       # 嵌入模型管理
 │   │
+│   ├── celery_/                # Celery 任务队列
+│   │   ├── celery_.py          # Celery 应用实例 (broker/backend/路由)
+│   │   ├── signals.py          # Worker 生命周期信号
+│   │   ├── session.py          # Worker 数据库连接
+│   │   ├── loop_.py            # 异步事件循环管理
+│   │   └── tasks/              # 任务定义
+│   │       ├── doc_parse.py    # 文档解析任务
+│   │       └── eval.py         # 测评任务
+│   │
 │   ├── models/                 # ORM 模型
 │   │   ├── user.py
 │   │   ├── knowledge_base.py
@@ -477,10 +500,13 @@ backend/
 │   │   ├── file_storage.py     # 文件存储抽象
 │   │   └── object_storage.py   # 对象存储（S3 兼容）
 │   │
-│   ├── workers/                # 后台 Worker
-│   │   ├── document_consumer.py    # 文档处理消费者
-│   │   ├── evaluation_consumer.py  # 测评消费者
-│   │   └── summary_consumer.py     # 摘要消费者
+│   ├── workers/                # 后台 Worker（处理逻辑）
+│   │   ├── handlers/           # 任务处理函数
+│   │   │   ├── document_handle.py  # 文档处理
+│   │   │   └── evaluation_handle.py # 测评处理
+│   │   ├── document_consumer.py    # (已废弃，由 Celery 替代)
+│   │   ├── evaluation_consumer.py  # (已废弃，由 Celery 替代)
+│   │   └── summary_consumer.py
 │   │
 │   ├── middleware/             # 中间件
 │   │   ├── request_id.py       # 请求 ID
@@ -510,12 +536,20 @@ backend/
 
 ### Worker 服务说明
 
-项目包含三个独立的 Worker 进程，通过 Redis Stream 消费任务：
+项目使用 **Celery** 作为异步任务队列，通过 Redis 作为消息代理（Broker）和结果后端（Backend）。包含两个独立的任务队列：
 
-| Worker | 文件 | 说明 |
-|--------|------|------|
-| **doc_worker** | `doc_worker.py` | 异步处理文档解析、分块、向量化 |
-| **evaluation_worker** | `evaluation_worker.py` | 处理问答测评任务 |
+| 队列 | 任务 | Celery 启动命令 | 说明 |
+|------|------|-----------------|------|
+| `doc_tasks` | `doc_parse` | `celery -A app.celery_.celery_.celery_app worker -Q doc_tasks` | 异步处理文档解析、分块、向量化 |
+| `eval_tasks` | `eval_task` | `celery -A app.celery_.celery_.celery_app worker -Q eval_tasks` | 处理问答测评任务 |
+
+**关键配置**：
+- **Broker**：`redis_url`（Redis 0 号库）
+- **Backend**：`cache_redis_url`（Redis 1 号库）
+- **序列化**：JSON
+- **任务确认**：`task_acks_late=True`（任务执行完成后确认）
+- **并发控制**：`worker_prefetch_multiplier=1`（每次只取一个任务）
+- **超时设置**：hard time limit 3 小时，soft time limit 2 小时
 
 ### 添加新的文档格式支持
 
