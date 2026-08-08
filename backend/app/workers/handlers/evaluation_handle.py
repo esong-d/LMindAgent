@@ -391,9 +391,9 @@ async def handle_evaluation_task(
             eval_result_repo_new: EvaluationResultRepository = EvaluationResultRepository(session)
 
             # 统计平均指标
-            questions = await eval_result_repo_new.list_results_by_run(user_id=user_id, run_id=run_id)
-            questions_success = [q for q in questions if q.status == EvaluationResultStatus.SUCCESS]
-            mrr = [q.mrr for q in questions if q.mrr]
+            questions_res = await eval_result_repo_new.list_results_by_run(user_id=user_id, run_id=run_id)
+            questions_success = [q for q in questions_res if q.status == EvaluationResultStatus.SUCCESS]
+            mrr = [q.mrr for q in questions_res if q.mrr]
             correctness = [q.correctness for q in questions_success if q.correctness]
             faithfulness = [q.faithfulness for q in questions_success if q.faithfulness]
             vector = [q.retrieval_metrics['vector_recall'] for q in questions_success if q.retrieval_metrics and q.retrieval_metrics.get('vector_recall')]
@@ -512,74 +512,61 @@ async def _run_graph(
     :param question_id: 问题ID
     :param result_id: 结果ID
     """
-    try:
-        worker_logger.info(f"result_id: {result_id} start graph execute")
-        # 原子认领结果 — 只有 PENDING 才能改为 RUNNING，防止多 worker 重复执行
-        async with session_maker() as session:
-            eval_result_repo: EvaluationResultRepository = EvaluationResultRepository(session)
-            claimed = await eval_result_repo.claim_result(result_id=result_id)
-            if not claimed:
-                worker_logger.warning(
-                    f"result_id: {result_id} already claimed or terminal, skipping"
-                )
-                return
 
-        start_time = time.perf_counter()
-        query_manager = QueryManager(chat_llm)
-        history_messages = []
-        # 构建graph
-        rag_graph = build_graph()
-        result = await rag_graph.ainvoke(
-            {
-                "query": question, "route": None, "force_rag": True,
-                "queries": [], "keywords": [],
-                "vector_retrieval_docs": [], "bm25_retrieval_docs": [],
-                "rrf_docs": [], "sources": [], "ranked_docs": [], "ranked_sources": [],
-                "answer": None, "trace": [], "is_error": False, "error_msg": ""
-            },
-            config={
-                "configurable": {
-                    "ctx": ConfigContext(
-                        session_factory=session_maker,
-                        knowledge_base_id=knowledge_base_id,
-                        user_id=user_id,
-                        llm=chat_llm,
-                        embed_llm=embed_llm,
-                        query_manager=query_manager,
-                        history_messages=history_messages
-                    ),
-                    "thread_id": thread_id
-                }
-            },
+    worker_logger.info(f"result_id: {result_id} start graph execute")
+    # 原子认领结果 — 只有 PENDING 才能改为 RUNNING，防止多 worker 重复执行
+    async with session_maker() as session:
+        eval_result_repo: EvaluationResultRepository = EvaluationResultRepository(session)
+        claimed = await eval_result_repo.claim_result(result_id=result_id)
+        if not claimed:
+            worker_logger.warning(
+                f"result_id: {result_id} already claimed or terminal, skipping"
+            )
+            return
+
+    start_time = time.perf_counter()
+    query_manager = QueryManager(chat_llm)
+    history_messages = []
+    # 构建graph
+    rag_graph = build_graph()
+    result = await rag_graph.ainvoke(
+        {
+            "query": question, "route": None, "force_rag": True,
+            "queries": [], "keywords": [],
+            "vector_retrieval_docs": [], "bm25_retrieval_docs": [],
+            "rrf_docs": [], "sources": [], "ranked_docs": [], "ranked_sources": [],
+            "answer": None, "trace": [], "is_error": False, "error_msg": ""
+        },
+        config={
+            "configurable": {
+                "ctx": ConfigContext(
+                    session_factory=session_maker,
+                    knowledge_base_id=knowledge_base_id,
+                    user_id=user_id,
+                    llm=chat_llm,
+                    embed_llm=embed_llm,
+                    query_manager=query_manager,
+                    history_messages=history_messages
+                ),
+                "thread_id": thread_id
+            }
+        },
+    )
+
+    # 处理结果
+    await _handle_result(result, question, run_id, question_id, result_id, session_maker, chat_llm, user_id)
+
+    end_time = time.perf_counter()
+    latency_ms = math.ceil((end_time - start_time) * 100) / 100
+    worker_logger.info(f"执行 测评 耗时: {latency_ms} s")
+    # 更新结果耗时
+    async with session_maker() as session:
+        eval_result_repo: EvaluationResultRepository = EvaluationResultRepository(session)
+        await eval_result_repo.update_result(
+            user_id=user_id,
+            result_id=result_id,
+            latency_ms=latency_ms
         )
-
-        # 处理结果
-        await _handle_result(result, question, run_id, question_id, result_id, session_maker, chat_llm, user_id)
-
-        end_time = time.perf_counter()
-        latency_ms = math.ceil((end_time - start_time) * 100) / 100
-        worker_logger.info(f"执行 测评 耗时: {latency_ms} s")
-        # 更新结果耗时
-        async with session_maker() as session:
-            eval_result_repo: EvaluationResultRepository = EvaluationResultRepository(session)
-            await eval_result_repo.update_result(
-                user_id=user_id,
-                result_id=result_id,
-                latency_ms=latency_ms
-            )
-
-    except Exception as e:
-        worker_logger.error(f"执行graph失败: {e}")
-        async with session_maker() as session:
-            eval_result_repo: EvaluationResultRepository = EvaluationResultRepository(session)
-            await eval_result_repo.update_result(
-                user_id=user_id,
-                result_id=result_id,
-                status=EvaluationResultStatus.FAILED,
-                error_message=f"{type(e).__name__}: {e}",
-            )
-
-        raise e
 
 
 @time_cost(_logger=worker_logger)
