@@ -19,3 +19,5 @@ async def install_events() -> None:
     except Exception as e:
         app_logger.error(f"failed to create database tables, error: {e}")
 
+    
+
