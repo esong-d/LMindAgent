@@ -4,7 +4,7 @@ from functools import lru_cache
 import os
 from typing import Literal
 
-from pydantic import AnyUrl, BaseModel, Field, field_validator
+from pydantic import AnyUrl, BaseModel, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.log_instance import app_logger
@@ -97,19 +97,23 @@ class Settings(BaseSettings):
     @classmethod
     def validate_openai_api_key(cls, v: str) -> str:
         """验证OpenAI API密钥的格式, 如果不符合格式要求则抛出异常"""
-        if not v and cls.embedding_vector_model in [
-            "text-embedding-3-small", 
-            "text-embedding-3-large", 
-            "text-embedding-ada-002"
-        ]:
-            raise ValueError("OpenAI向量嵌入模型需要设置OpenAI API密钥")
-        
         if not v: return v
 
         if not v.startswith("sk-"):
             raise ValueError("OpenAI API密钥格式不正确")
         
         return v
+
+    @model_validator(mode="after")
+    def validate_embedding_model_requires_api_key(self):
+        """验证使用OpenAI向量嵌入模型时必须设置API密钥"""
+        if not self.openai_api_key and self.embedding_vector_model in [
+            "text-embedding-3-small",
+            "text-embedding-3-large",
+            "text-embedding-ada-002"
+        ]:
+            raise ValueError("OpenAI向量嵌入模型需要设置OpenAI API密钥")
+        return self
 
     # 检索默认的top_k值
     retrieval_default_top_k: int = Field(default=8)
