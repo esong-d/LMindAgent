@@ -16,7 +16,7 @@ async def init_engine() -> tuple[async_sessionmaker[AsyncSession], AsyncEngine] 
     global engine, AsyncSessionLocal
 
     if engine is not None and AsyncSessionLocal is not None:
-        return
+        return AsyncSessionLocal, engine
 
     settings = get_settings()
     try:
