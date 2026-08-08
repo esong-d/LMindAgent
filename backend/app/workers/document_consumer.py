@@ -53,7 +53,8 @@ class StreamWorker:
                     return
                 
                 res = await handle_document_task(user_id=user_id, task_id=task_id, session_maker=self.session_maker)
-                
+
+                # 如果任务未完成，返回 False，消息不 ack
                 if not res and res is not None:
                     return
                 

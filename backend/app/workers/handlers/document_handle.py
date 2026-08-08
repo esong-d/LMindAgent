@@ -138,9 +138,10 @@ async def handle_document_task(
                         user_id=user_id, document_id=task.document_id,
                         status=DocumentStatus.failed, error_message=str(e),
                     )
+                    return None
         except Exception as e:
             worker_logger.error(f"update task failed, error: {e}")
-    
+            return False
     finally:
         _heartbeat_stop.set()
         if _heartbeat_task is not None:
