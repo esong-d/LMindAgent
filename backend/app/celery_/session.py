@@ -11,14 +11,11 @@ engine: AsyncEngine | None = None
 AsyncSessionLocal: async_sessionmaker[AsyncSession] | None = None
 loop: asyncio.AbstractEventLoop | None = None
 
-def init_db():
-    global engine, AsyncSessionLocal
-    if engine is not None and AsyncSessionLocal is not None:
-        return
-    result = asyncio.run(init_engine())
-    if result is not None:
-        AsyncSessionLocal, engine = result
-    
+
+def get_session_maker() -> async_sessionmaker[AsyncSession]:
+    if AsyncSessionLocal is None:
+        raise Exception("数据库连接未初始化")
+    return AsyncSessionLocal
 
 
 async def init_engine() -> tuple[async_sessionmaker[AsyncSession], AsyncEngine] | None:

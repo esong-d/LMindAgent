@@ -14,13 +14,11 @@ def _run_async_eval_task(
         None:  任务正常完成, 消息应 ack
         False: 任务未完成 (已被其他 worker 认领或等待重试), 消息不 ack
     """
-    from app.celery_.session import init_engine
+    from app.celery_.session import get_session_maker
     from app.celery_.loop_ import get_loop
 
     loop = get_loop()
-    async_session_maker, _ = loop.run_until_complete(
-        init_engine()
-    )
+    session_maker = get_session_maker()
 
     return loop.run_until_complete(
         handle_task(
@@ -29,7 +27,7 @@ def _run_async_eval_task(
                 "task_id": task_id,
                 "run_id": run_id,
             },
-            session_maker=async_session_maker,
+            session_maker=session_maker,
         )
     )
 
